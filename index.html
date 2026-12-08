@@ -34,18 +34,21 @@ button:focus-visible,input:focus-visible{outline:2px solid #f8c882;outline-offse
 .task{color:#f6e0b9}
 .done{color:#b1b9c4;text-decoration:line-through}
 .more{color:#b1b9c4}
-#close,.remove{background:#222b37;border:1px solid #394557;border-radius:9px;padding:8px 12px;min-height:44px}
-#details{max-width:620px;margin:auto;padding:20px 16px 32px;min-height:90dvh}
-#date-title{font-size:clamp(1.55rem,6.5vw,2.2rem);line-height:1.15;letter-spacing:-.04em;margin:22px 0 14px}
-#tasks{list-style:none;padding:0;margin:0}
-#tasks li{display:flex;align-items:center;gap:10px;border-bottom:1px solid #394557}
-label{display:flex;align-items:center;gap:12px;flex:1;min-height:58px;padding-block:8px;overflow-wrap:anywhere}
-input[type=checkbox]{margin:0;width:22px;height:22px;flex:none;accent-color:#f8c882}
-.remove{font-size:.8rem}
-#add-task,form button{background:#f8c882;color:#20170e;border:0;border-radius:9px;min-height:48px;font-weight:650;padding:8px 14px}
-#add-task{width:100%;margin-top:20px}
-form{display:flex;gap:8px;margin-top:20px}
-input[type=text]{background:#1e2732;border:1px solid #526176;border-radius:8px;padding:8px;flex:1;min-width:0}
+#details{max-width:620px;margin:auto;padding:10px 14px 24px;min-height:90dvh}
+.day-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#date-title{font-size:clamp(1.125rem,5.2vw,1.5rem);line-height:1.2;letter-spacing:-.025em}
+#close,.remove{background:none;color:#bcc7d5;border:0;border-radius:8px;min-height:44px}
+#close{color:#f8c882;font-size:.875rem;padding:0 8px;flex:none}
+#tasks{list-style:none;padding:0;margin:2px 0 0}
+#tasks li{display:flex;align-items:center;gap:2px;border-bottom:1px solid #2b3542}
+label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;padding-block:6px;font-size:.9375rem;overflow-wrap:anywhere}
+input[type=checkbox]{margin:0;width:18px;height:18px;flex:none;accent-color:#f8c882}
+.remove{font-size:1.125rem;width:44px;flex:none}
+#add-task,form button{background:#f8c882;color:#20170e;border:0;border-radius:8px;min-height:44px;font-weight:650;font-size:.875rem;padding:6px 10px}
+#add-task{width:100%;margin-top:10px}
+form{display:flex;gap:4px;margin:4px 0 6px}
+form .cancel{background:none;color:#bcc7d5}
+input[type=text]{background:#1e2732;border:1px solid #526176;border-radius:8px;padding:6px 8px;font-size:16px;flex:1;min-width:0}
 #status{color:#f8c882;margin:10px 14px}
 </style>
 <p id="status" role="status" hidden></p>
@@ -55,11 +58,17 @@ input[type=text]{background:#1e2732;border:1px solid #526176;border-radius:8px;p
 <div id="months"></div>
 </main>
 <section id="details" aria-labelledby="date-title" hidden>
-<button id="close">Back to month</button>
+<header class="day-header">
 <h2 id="date-title"></h2>
+<button id="close" aria-label="Back to month">Month</button>
+</header>
+<form id="task-form" autocomplete="off" hidden>
+<input id="task-text" type="text" placeholder="Write a task" aria-label="Task text" autocomplete="off" enterkeyhint="done" maxlength="240" required>
+<button type="submit">Save</button>
+<button type="button" class="cancel" id="cancel-task">Cancel</button>
+</form>
 <ul id="tasks"></ul>
 <button id="add-task">Add task</button>
-<form id="task-form" hidden><input id="task-text" type="text" placeholder="Write a task" aria-label="Task name" maxlength="240" required><button>Save</button></form>
 </section>
 <script>
 const byId = id => document.getElementById(id);
@@ -71,6 +80,7 @@ const taskForm = byId('task-form');
 const addTask = byId('add-task');
 const storageKey = 'task-calendar-v1';
 const fullDate = new Intl.DateTimeFormat('en-US', {weekday:'long', month:'long', day:'numeric', year:'numeric'});
+const dayName = new Intl.DateTimeFormat('en-US', {weekday:'short', month:'short', day:'numeric', year:'numeric'});
 const monthName = new Intl.DateTimeFormat('en-US', {month:'long', year:'numeric'});
 let records = {};
 let selected;
@@ -190,7 +200,7 @@ function openDay(button, date) {
   selectedButton = button;
   monthScroll = window.scrollY;
   input.value = '';
-  byId('date-title').textContent = fullDate.format(date);
+  byId('date-title').textContent = dayName.format(date);
   renderTasks();
   taskForm.hidden = true;
   addTask.hidden = false;
@@ -254,7 +264,7 @@ function renderTasks() {
     };
     const remove = document.createElement('button');
     remove.className = 'remove';
-    remove.textContent = 'Remove';
+    remove.textContent = '×';
     remove.setAttribute('aria-label', 'Remove ' + task.text);
     remove.onclick = () => {
       entries.splice(index, 1);
@@ -273,8 +283,18 @@ function renderTasks() {
 addTask.onclick = () => {
   taskForm.hidden = false;
   addTask.hidden = true;
+  window.scrollTo(0, 0);
   input.focus();
 };
+
+function closeTaskForm() {
+  taskForm.hidden = true;
+  addTask.hidden = false;
+  input.value = '';
+  addTask.focus({preventScroll:true});
+}
+
+byId('cancel-task').onclick = closeTaskForm;
 
 taskForm.onsubmit = event => {
   event.preventDefault();
@@ -283,10 +303,9 @@ taskForm.onsubmit = event => {
   const key = dateKey(selected);
   (records[key] ??= []).push({text, done:false});
   save();
-  input.value = '';
   renderTasks();
   paintDay(selectedButton, selected);
-  input.focus();
+  closeTaskForm();
 };
 byId('close').onclick = () => {
   details.hidden = true;
