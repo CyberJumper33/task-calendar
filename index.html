@@ -317,5 +317,11 @@ byId('close').onclick = () => {
 byId('today').onclick = showCurrentMonth;
 window.addEventListener('scroll', extendMonths, {passive:true});
 showCurrentMonth();
+
+if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./service-worker.js').catch(error => {
+    console.warn('Task Calendar could not enable offline access.', error);
+  });
+}
 </script>
 </html>
