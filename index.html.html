@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Calendar</title>
+<meta name="theme-color" content="#131820">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:16px system-ui;background:#131820;color:#f4f3ee}
+body{margin:0 auto;max-width:900px;padding:0 0 env(safe-area-inset-bottom)}
+[hidden]{display:none!important}
+h1,h2{margin:0}
+h1{font-size:clamp(1.55rem,6.8vw,2.4rem);letter-spacing:-.045em}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #f8c882;outline-offset:-2px}
+.month-header{padding:20px 14px 12px}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.weekday{text-align:center;color:#bcc7d5;font-size:.8rem;padding:10px 0}
+#calendar{gap:1px;background:#394557;border-block:1px solid #394557;grid-auto-rows:clamp(90px,14dvh,132px)}
+.day,.empty{background:#171e28;border:0;min-width:0}
+.empty{background:#131820}
+.day{appearance:none;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;overflow:hidden;padding:5px 3px}
+.number{align-self:center;display:grid;place-items:center;min-width:25px;height:25px;font-size:.95rem;font-weight:650;margin-bottom:4px}
+.day.today{background:#292822;box-shadow:inset 0 3px #f8c882}
+.today .number{color:#f8c882}
+.task,.more{display:block;font-size:.75rem;line-height:1.25;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.task{color:#f6e0b9}
+.done{color:#b1b9c4;text-decoration:line-through}
+.more{color:#b1b9c4}
+nav{display:flex;justify-content:space-between;gap:8px;padding:12px 14px}
+nav button,#close,.remove{background:#222b37;border:1px solid #394557;border-radius:9px;padding:8px 12px;min-height:44px}
+#details{max-width:620px;margin:auto;padding:20px 16px 32px;min-height:90dvh}
+#date-title{font-size:clamp(1.55rem,6.5vw,2.2rem);line-height:1.15;letter-spacing:-.04em;margin:22px 0 14px}
+#tasks{list-style:none;padding:0;margin:0}
+#tasks li{display:flex;align-items:center;gap:10px;border-bottom:1px solid #394557}
+label{display:flex;align-items:center;gap:12px;flex:1;min-height:58px;padding-block:8px;overflow-wrap:anywhere}
+input[type=checkbox]{margin:0;width:22px;height:22px;flex:none;accent-color:#f8c882}
+.remove{font-size:.8rem}
+#add-task,form button{background:#f8c882;color:#20170e;border:0;border-radius:9px;min-height:48px;font-weight:650;padding:8px 14px}
+#add-task{width:100%;margin-top:20px}
+form{display:flex;gap:8px;margin-top:20px}
+input[type=text]{background:#1e2732;border:1px solid #526176;border-radius:8px;padding:8px;flex:1;min-width:0}
+#status{color:#f8c882;margin:10px 14px}
+</style>
+<p id="status" role="status" hidden></p>
+<noscript>To add tasks, open the hosted calendar in a browser with JavaScript enabled.</noscript>
+<main id="month-view">
+<header class="month-header"><h1 id="month"></h1></header>
+<div id="weekdays" class="grid" aria-hidden="true"></div>
+<div id="calendar" class="grid" aria-label="Calendar"></div>
+<nav aria-label="Month navigation"><button id="previous">Previous</button><button id="today">Today</button><button id="next">Next</button></nav>
+</main>
+<section id="details" aria-labelledby="date-title" hidden>
+<button id="close">Back to month</button>
+<h2 id="date-title"></h2>
+<ul id="tasks"></ul>
+<button id="add-task">Add task</button>
+<form id="task-form" hidden><input id="task-text" type="text" placeholder="Write a task" aria-label="Task name" maxlength="240" required><button>Save</button></form>
+</section>
+<script>
+const byId = id => document.getElementById(id);
+const calendar = byId('calendar');
+const details = byId('details');
+const input = byId('task-text');
+const monthView = byId('month-view');
+const taskForm = byId('task-form');
+const addTask = byId('add-task');
+const storageKey = 'task-calendar-v1';
+const fullDate = new Intl.DateTimeFormat('en-US', {weekday:'long', month:'long', day:'numeric', year:'numeric'});
+const monthName = new Intl.DateTimeFormat('en-US', {month:'long', year:'numeric'});
+let records = {};
+let selected;
+let month = startOfMonth(new Date());
+
+function showStorageError() {
+  const status = byId('status');
+  status.textContent = 'Local storage is unavailable. Changes may be lost when you close this page.';
+  status.hidden = false;
+}
+
+try {
+  records = JSON.parse(localStorage.getItem(storageKey)) ?? {};
+} catch {
+  showStorageError();
+}
+
+function startOfMonth(date) {
+  return new Date(date.getFullYear(), date.getMonth(), 1);
+}
+
+function dateKey(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-');
+}
+
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(records));
+  } catch {
+    showStorageError();
+  }
+}
+
+function renderCalendar() {
+  byId('month').textContent = monthName.format(month);
+  calendar.replaceChildren();
+  const year = month.getFullYear();
+  const index = month.getMonth();
+  const last = new Date(year, index + 1, 0).getDate();
+  for (let blank = 0; blank < month.getDay(); blank++) {
+    appendEmptyDay();
+  }
+  for (let day = 1; day <= last; day++) {
+    const date = new Date(year, index, day);
+    const key = dateKey(date);
+    const entries = records[key] ?? [];
+    const button = document.createElement('button');
+    button.className = 'day';
+    button.dataset.date = key;
+    button.setAttribute('aria-label', fullDate.format(date) + ', ' + entries.length + (entries.length === 1 ? ' task' : ' tasks'));
+    if (key === dateKey(new Date())) {
+      button.classList.add('today');
+      button.setAttribute('aria-current', 'date');
+    }
+    const number = document.createElement('span');
+    number.className = 'number';
+    number.textContent = day;
+    button.append(number);
+    const previewLimit = entries.length > 4 ? 3 : 4;
+    for (const task of entries.slice(0, previewLimit)) {
+      const title = document.createElement('span');
+      title.className = task.done ? 'task done' : 'task';
+      title.textContent = task.text;
+      button.append(title);
+    }
+    if (entries.length > previewLimit) {
+      const more = document.createElement('span');
+      more.className = 'more';
+      more.textContent = '+' + (entries.length - previewLimit) + ' more';
+      button.append(more);
+    }
+    button.onclick = () => {
+      selected = date;
+      input.value = '';
+      byId('date-title').textContent = fullDate.format(date);
+      renderTasks();
+      taskForm.hidden = true;
+      addTask.hidden = false;
+      monthView.hidden = true;
+      details.hidden = false;
+      window.scrollTo(0, 0);
+      byId('close').focus();
+    };
+    calendar.append(button);
+  }
+  const remaining = (7 - (month.getDay() + last) % 7) % 7;
+  for (let blank = 0; blank < remaining; blank++) appendEmptyDay();
+}
+
+function appendEmptyDay() {
+  const blank = document.createElement('span');
+  blank.className = 'empty';
+  blank.setAttribute('aria-hidden', 'true');
+  calendar.append(blank);
+}
+
+function renderTasks() {
+  const list = byId('tasks');
+  list.replaceChildren();
+  const key = dateKey(selected);
+  const entries = records[key] ?? [];
+  entries.forEach((task, index) => {
+    const row = document.createElement('li');
+    const label = document.createElement('label');
+    const check = document.createElement('input');
+    const title = document.createElement('span');
+    title.textContent = task.text;
+    title.classList.toggle('done', task.done);
+    check.type = 'checkbox';
+    check.checked = task.done;
+    check.onchange = () => {
+      task.done = check.checked;
+      title.classList.toggle('done', task.done);
+      save();
+      renderCalendar();
+    };
+    const remove = document.createElement('button');
+    remove.className = 'remove';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', 'Remove ' + task.text);
+    remove.onclick = () => {
+      entries.splice(index, 1);
+      if (!entries.length) delete records[key];
+      save();
+      renderCalendar();
+      renderTasks();
+      (taskForm.hidden ? addTask : input).focus();
+    };
+    label.append(check, title);
+    row.append(label, remove);
+    list.append(row);
+  });
+}
+
+addTask.onclick = () => {
+  taskForm.hidden = false;
+  addTask.hidden = true;
+  input.focus();
+};
+
+taskForm.onsubmit = event => {
+  event.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  const key = dateKey(selected);
+  (records[key] ??= []).push({text, done:false});
+  save();
+  input.value = '';
+  renderTasks();
+  renderCalendar();
+  input.focus();
+};
+byId('close').onclick = () => {
+  details.hidden = true;
+  monthView.hidden = false;
+  input.value = '';
+  calendar.querySelector('[data-date="' + dateKey(selected) + '"]')?.focus();
+};
+byId('previous').onclick = () => {
+  details.hidden = true;
+  month = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+  renderCalendar();
+};
+byId('next').onclick = () => {
+  details.hidden = true;
+  month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  renderCalendar();
+};
+byId('today').onclick = () => {
+  details.hidden = true;
+  month = startOfMonth(new Date());
+  renderCalendar();
+};
+for (const day of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']) {
+  const label = document.createElement('div');
+  label.className = 'weekday';
+  label.textContent = day;
+  byId('weekdays').append(label);
+}
+renderCalendar();
+</script>
+</html>
