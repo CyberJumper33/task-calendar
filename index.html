@@ -83,6 +83,7 @@ const storageKey = 'task-calendar-v1';
 const fullDate = new Intl.DateTimeFormat('en-US', {weekday:'long', month:'long', day:'numeric', year:'numeric'});
 const dayName = new Intl.DateTimeFormat('en-US', {weekday:'short', month:'short', day:'numeric', year:'numeric'});
 const monthName = new Intl.DateTimeFormat('en-US', {month:'long', year:'numeric'});
+const taskOrder = new Intl.Collator('en-US', {sensitivity:'base', numeric:true});
 let records = {};
 let selected;
 let editingTask = null;
@@ -168,6 +169,10 @@ function appendEmptyDay(calendar) {
   calendar.append(blank);
 }
 
+function sortedTasks(entries) {
+  return [...entries].sort((first, second) => taskOrder.compare(first.text, second.text));
+}
+
 function paintDay(button, date) {
   const key = dateKey(date);
   const entries = records[key] ?? [];
@@ -183,7 +188,7 @@ function paintDay(button, date) {
   number.textContent = date.getDate();
   button.append(number);
   const previewLimit = entries.length > 4 ? 3 : 4;
-  for (const task of entries.slice(0, previewLimit)) {
+  for (const task of sortedTasks(entries).slice(0, previewLimit)) {
     const title = document.createElement('span');
     title.className = task.done ? 'task done' : 'task';
     title.textContent = task.text;
@@ -250,7 +255,7 @@ function renderTasks() {
   list.replaceChildren();
   const key = dateKey(selected);
   const entries = records[key] ?? [];
-  entries.forEach((task, index) => {
+  for (const task of sortedTasks(entries)) {
     const row = document.createElement('li');
     const label = document.createElement('label');
     label.className = 'task-check';
@@ -276,7 +281,7 @@ function renderTasks() {
     remove.textContent = '×';
     remove.setAttribute('aria-label', 'Remove ' + task.text);
     remove.onclick = () => {
-      entries.splice(index, 1);
+      entries.splice(entries.indexOf(task), 1);
       if (!entries.length) delete records[key];
       save();
       paintDay(selectedButton, selected);
@@ -290,7 +295,7 @@ function renderTasks() {
     label.append(check);
     row.append(label, title, remove);
     list.append(row);
-  });
+  }
 }
 
 addTask.onclick = () => openTaskForm(null);
