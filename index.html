@@ -41,7 +41,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #f8c882;outline-offse
 #close{color:#f8c882;font-size:.875rem;padding:0 8px;flex:none}
 #tasks{list-style:none;padding:0;margin:2px 0 0}
 #tasks li{display:flex;align-items:center;gap:2px;border-bottom:1px solid #2b3542}
-label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:44px;padding-block:6px;font-size:.9375rem;overflow-wrap:anywhere}
+.task-check{display:grid;place-items:center;min-height:44px;width:36px;flex:none;cursor:pointer}
+.task-title{background:none;border:0;border-radius:8px;flex:1;min-width:0;min-height:44px;padding:6px 4px;font-size:.9375rem;text-align:left;overflow-wrap:anywhere}
 input[type=checkbox]{margin:0;width:18px;height:18px;flex:none;accent-color:#f8c882}
 .remove{font-size:1.125rem;width:44px;flex:none}
 #add-task,form button{background:#f8c882;color:#20170e;border:0;border-radius:8px;min-height:44px;font-weight:650;font-size:.875rem;padding:6px 10px}
@@ -84,6 +85,7 @@ const dayName = new Intl.DateTimeFormat('en-US', {weekday:'short', month:'short'
 const monthName = new Intl.DateTimeFormat('en-US', {month:'long', year:'numeric'});
 let records = {};
 let selected;
+let editingTask = null;
 let firstMonth;
 let lastMonth;
 let selectedButton;
@@ -199,6 +201,7 @@ function openDay(button, date) {
   selected = date;
   selectedButton = button;
   monthScroll = window.scrollY;
+  editingTask = null;
   input.value = '';
   byId('date-title').textContent = dayName.format(date);
   renderTasks();
@@ -250,12 +253,18 @@ function renderTasks() {
   entries.forEach((task, index) => {
     const row = document.createElement('li');
     const label = document.createElement('label');
+    label.className = 'task-check';
     const check = document.createElement('input');
-    const title = document.createElement('span');
+    const title = document.createElement('button');
+    title.type = 'button';
+    title.className = 'task-title';
     title.textContent = task.text;
+    title.setAttribute('aria-label', 'Edit task: ' + task.text);
+    title.onclick = () => openTaskForm(task);
     title.classList.toggle('done', task.done);
     check.type = 'checkbox';
     check.checked = task.done;
+    check.setAttribute('aria-label', 'Completed: ' + task.text);
     check.onchange = () => {
       task.done = check.checked;
       title.classList.toggle('done', task.done);
@@ -272,22 +281,31 @@ function renderTasks() {
       save();
       paintDay(selectedButton, selected);
       renderTasks();
-      (taskForm.hidden ? addTask : input).focus();
+      if (editingTask === task) {
+        closeTaskForm();
+      } else {
+        (taskForm.hidden ? addTask : input).focus();
+      }
     };
-    label.append(check, title);
-    row.append(label, remove);
+    label.append(check);
+    row.append(label, title, remove);
     list.append(row);
   });
 }
 
-addTask.onclick = () => {
+addTask.onclick = () => openTaskForm(null);
+
+function openTaskForm(task) {
+  editingTask = task;
+  input.value = task?.text ?? '';
   taskForm.hidden = false;
   addTask.hidden = true;
   window.scrollTo(0, 0);
   input.focus();
-};
+}
 
 function closeTaskForm() {
+  editingTask = null;
   taskForm.hidden = true;
   addTask.hidden = false;
   input.value = '';
@@ -301,7 +319,11 @@ taskForm.onsubmit = event => {
   const text = input.value.trim();
   if (!text) return;
   const key = dateKey(selected);
-  (records[key] ??= []).push({text, done:false});
+  if (editingTask) {
+    editingTask.text = text;
+  } else {
+    (records[key] ??= []).push({text, done:false});
+  }
   save();
   renderTasks();
   paintDay(selectedButton, selected);
